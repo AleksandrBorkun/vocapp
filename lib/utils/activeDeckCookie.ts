@@ -34,6 +34,25 @@ export function setActiveDeckIdCookie(deckId: string) {
     ].join("; ");
 }
 
+const WORDS_TO_LEARN_COOKIE_KEY = "vocapp-words-to-learn";
+
+export function getWordsToLearnCookie() {
+    return readCookieValue(WORDS_TO_LEARN_COOKIE_KEY) || null;
+}
+
+export function setWordsToLearnCookie(publicDeckId: string | null) {
+    if (typeof document === "undefined") {
+        return;
+    }
+
+    document.cookie = [
+        `${WORDS_TO_LEARN_COOKIE_KEY}=${encodeURIComponent(publicDeckId ?? "")}`,
+        "path=/",
+        `max-age=${publicDeckId ? ACTIVE_DECK_COOKIE_MAX_AGE : 0}`,
+        "SameSite=Lax",
+    ].join("; ");
+}
+
 export function clearActiveDeckIdCookie() {
     if (typeof document === "undefined") {
         return;

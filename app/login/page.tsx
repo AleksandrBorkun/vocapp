@@ -155,6 +155,15 @@ function CoverArtwork() {
   );
 }
 
+// Only same-origin relative paths are allowed to prevent open redirects.
+function getPostLoginPath() {
+  const next = new URLSearchParams(window.location.search).get("next");
+
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")
+    ? next
+    : "/home";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -163,7 +172,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!authLoading && user) {
-      router.replace("/home");
+      router.replace(getPostLoginPath());
     }
   }, [authLoading, router, user]);
 
@@ -192,7 +201,7 @@ export default function LoginPage() {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-      router.replace("/home");
+      router.replace(getPostLoginPath());
     } catch (signInError: unknown) {
       const errorMessage =
         signInError instanceof Error

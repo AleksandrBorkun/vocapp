@@ -6,8 +6,10 @@ import { Box, Typography } from "@mui/material";
 import ErrorState from "@/app/components/common/ErrorState";
 import FullPageLoading from "@/app/components/common/FullPageLoading";
 import DeckDetailScreen from "@/app/components/redesigned/decks/DeckDetailScreen";
+import PublicDecksSection from "@/app/components/redesigned/publicDecks/PublicDecksSection";
 import RedesignedThemeProvider from "@/app/components/redesigned/RedesignedThemeProvider";
 import { useAuth } from "@/app/hooks/useAuth";
+import { usePublicDecks } from "@/app/hooks/usePublicDecks";
 import {
   RedesignedTabId,
   getRedesignedTabs,
@@ -32,6 +34,7 @@ export default function DeckPage() {
     redirectTo: "/login",
   });
   const { deck, loading: deckLoading, error: deckError, loadDeck } = useWords();
+  const publicDecks = usePublicDecks(user, deck);
 
   useEffect(() => {
     if (user && deckId) {
@@ -127,6 +130,18 @@ export default function DeckPage() {
         searchValue={searchValue}
         onSearchChange={setSearchValue}
         onTabSelect={handleTabSelect}
+        publicDecksSection={
+          user ? (
+            <PublicDecksSection
+              uid={user.uid}
+              userName={user.displayName ?? ""}
+              vocabDeck={deck}
+              owned={publicDecks.owned}
+              accepted={publicDecks.accepted}
+              onChanged={publicDecks.reload}
+            />
+          ) : null
+        }
       />
     </RedesignedThemeProvider>
   );

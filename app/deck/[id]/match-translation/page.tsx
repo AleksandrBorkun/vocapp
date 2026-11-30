@@ -24,6 +24,7 @@ import RedesignedScreenShell from "@/app/components/redesigned/primitives/Redesi
 import RewardBadge from "@/app/components/redesigned/primitives/RewardBadge";
 import { useAuth } from "@/app/hooks/useAuth";
 import { useWords } from "@/app/hooks/useWords";
+import { useWordsToLearnFilter } from "@/app/hooks/useWordsToLearnFilter";
 import { getRedesignedQuestByRoute } from "@/lib/redesigned/quests";
 import { getTranslation } from "@/lib/translations";
 import { Word } from "@/lib/types";
@@ -65,8 +66,11 @@ function chunkArray<T>(items: T[], chunkSize: number) {
   return chunks;
 }
 
-function buildMatchRounds(words: Word[]) {
-  return chunkArray(selectStudyWords(words, SESSION_SIZE), ROUND_SIZE).map(
+function buildMatchRounds(words: Word[], allowedKeys: Set<string> | null) {
+  return chunkArray(
+    selectStudyWords(words, SESSION_SIZE, undefined, allowedKeys),
+    ROUND_SIZE,
+  ).map(
     (roundWords) => ({
       words: roundWords,
       translations: shuffleArray(roundWords),
@@ -91,6 +95,7 @@ function MatchTranslationScreen() {
     loadDeck,
     submitStudyResults,
   } = useWords();
+  const wordsFilter = useWordsToLearnFilter(deckId, user?.uid);
 
   const [rounds, setRounds] = useState<MatchRound[]>([]);
   const [currentRoundIndex, setCurrentRoundIndex] = useState(0);
@@ -111,7 +116,7 @@ function MatchTranslationScreen() {
   const [gameError, setGameError] = useState<string | null>(null);
   const [remainingLives, setRemainingLives] = useState(MATCH_MAX_LIVES);
 
-  const loading = authLoading || deckLoading;
+  const loading = authLoading || deckLoading || (Boolean(user) && !wordsFilter.ready);
   const currentRound = rounds[currentRoundIndex] ?? null;
   const totalWords = useMemo(
     () => rounds.reduce((total, round) => total + round.words.length, 0),
@@ -133,7 +138,7 @@ function MatchTranslationScreen() {
   }
 
   function startSession(nextWords: Word[]) {
-    setRounds(buildMatchRounds(nextWords));
+    setRounds(buildMatchRounds(nextWords, wordsFilter.allowedKeys));
     setCurrentRoundIndex(0);
     setPerfectMatches(0);
     setSessionComplete(false);
@@ -151,10 +156,10 @@ function MatchTranslationScreen() {
   }, [deckId, user, loadDeck]);
 
   useEffect(() => {
-    if (deck) {
+    if (deck && wordsFilter.ready) {
       startSession(deck.words);
     }
-  }, [deck?.id]);
+  }, [deck?.id, wordsFilter.ready]);
 
   function handleSelectWord(deckIndex: number) {
     if (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, Divider, Stack, Typography } from "@mui/material";
 import BottomTabBar from "@/app/components/redesigned/quests/BottomTabBar";
 import PillBadge from "@/app/components/redesigned/primitives/PillBadge";
@@ -8,6 +8,7 @@ import ProgressTrack from "@/app/components/redesigned/primitives/ProgressTrack"
 import RedesignedScreenShell from "@/app/components/redesigned/primitives/RedesignedScreenShell";
 import SectionLabel from "@/app/components/redesigned/primitives/SectionLabel";
 import { BottomTabItemViewModel } from "@/app/components/redesigned/quests/types";
+import { getTranslation } from "@/lib/translations";
 import {
   redesignedFonts,
   redesignedPalette,
@@ -23,15 +24,15 @@ interface ProfileSummaryViewModel {
   xpProgress: number;
 }
 
-interface LanguageCardViewModel {
-  code: string;
+interface DeckCardViewModel {
+  deckId: string;
+  deckName: string;
+  languageName: string;
   flag: string;
-  name: string;
   meta: string;
   progressLabel: string;
   mastery: number;
-  active: boolean;
-  previewDisabled?: boolean;
+  isActiveDeck: boolean;
 }
 
 interface StatViewModel {
@@ -48,16 +49,16 @@ interface SettingViewModel {
 
 interface ProfileScreenProps {
   profile: ProfileSummaryViewModel;
-  languages: LanguageCardViewModel[];
+  decks: DeckCardViewModel[];
   stats: StatViewModel[];
   settings: SettingViewModel[];
   tabs: BottomTabItemViewModel[];
   emptyLanguagesMessage?: string | null;
   toastMessage?: string | null;
   onTabSelect?: (tabId: string) => void;
-  onPreviewLanguage?: (languageCode: string) => void;
-  onStudyLanguage?: (languageCode: string) => void;
-  onSwitchLanguage?: (languageCode: string) => void;
+  onPreviewDeck?: (deckId: string) => void;
+  onStudyDeck?: (deckId: string) => void;
+  onSwitchDeck?: (deckId: string) => void;
   onAddLanguage?: () => void;
 }
 
@@ -100,19 +101,54 @@ function ActionButton({
 
 export default function ProfileScreen({
   profile,
-  languages,
+  decks,
   stats,
   settings,
   tabs,
   emptyLanguagesMessage,
   toastMessage,
   onTabSelect,
-  onPreviewLanguage,
-  onStudyLanguage,
-  onSwitchLanguage,
+  onPreviewDeck,
+  onStudyDeck,
+  onSwitchDeck,
   onAddLanguage,
 }: ProfileScreenProps) {
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const activeDeckId = decks.find((deck) => deck.isActiveDeck)?.deckId;
+
+  // The active deck is sorted first, so show it after switching.
+  useEffect(() => {
+    carouselRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+  }, [activeDeckId]);
+
+  const handleCarouselScroll = () => {
+    const carousel = carouselRef.current;
+    const firstSlide = carousel?.firstElementChild as HTMLElement | null;
+
+    if (!carousel || !firstSlide) {
+      return;
+    }
+
+    // Slide width plus the 12px flex gap.
+    const step = firstSlide.offsetWidth + 12;
+    setSlideIndex(
+      Math.min(decks.length - 1, Math.round(carousel.scrollLeft / step)),
+    );
+  };
+
+  const scrollToSlide = (index: number) => {
+    const slide = carouselRef.current?.children[index] as
+      | HTMLElement
+      | undefined;
+
+    slide?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+      inline: "start",
+    });
+  };
 
   return (
     <RedesignedScreenShell
@@ -134,7 +170,7 @@ export default function ProfileScreen({
               color: redesignedPalette.text.primary,
             }}
           >
-            Profile
+            {getTranslation("profile.title")}
           </Typography>
 
           <ButtonBase
@@ -206,7 +242,9 @@ export default function ProfileScreen({
                   color: redesignedPalette.text.secondary,
                 }}
               >
-                Native: {profile.nativeLabel}
+                {getTranslation("profile.nativeLabel", {
+                  language: profile.nativeLabel,
+                })}
               </Typography>
               <Typography
                 sx={{
@@ -245,111 +283,162 @@ export default function ProfileScreen({
           </Stack>
         </Box>
 
-        <SectionLabel>My languages</SectionLabel>
+        <SectionLabel>{getTranslation("profile.sections.languages")}</SectionLabel>
 
-        {languages.length > 0 ? (
-          languages.map((language) => (
+        {decks.length > 0 ? (
+          <Box sx={{ mb: 1.25 }}>
             <Box
-              key={language.code}
+              ref={carouselRef}
+              onScroll={handleCarouselScroll}
               sx={{
-                mx: 3,
-                mb: 1.25,
-                borderRadius: redesignedRadii.large / 8,
-                border: `1px solid ${
-                  language.active
-                    ? "rgba(200, 124, 59, 0.4)"
-                    : redesignedPalette.border
-                }`,
-                backgroundColor: language.active
-                  ? "rgba(200, 124, 59, 0.06)"
-                  : redesignedPalette.surface.secondary,
-                px: 2.25,
-                py: 2,
+                display: "flex",
+                gap: "12px",
+                px: 3,
+                overflowX: "auto",
+                scrollSnapType: "x mandatory",
+                scrollPaddingInline: "24px",
+                WebkitOverflowScrolling: "touch",
+                scrollbarWidth: "none",
+                "&::-webkit-scrollbar": { display: "none" },
               }}
             >
-              <Stack
-                direction="row"
-                spacing={1.5}
-                alignItems="center"
-                sx={{ mb: 1.5 }}
-              >
-                <Typography sx={{ fontSize: 32, lineHeight: 1 }}>
-                  {language.flag}
-                </Typography>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography
-                    sx={{
-                      fontSize: 17,
-                      fontWeight: 600,
-                      letterSpacing: "-0.01em",
-                      color: redesignedPalette.text.primary,
-                    }}
-                  >
-                    {language.name}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      mt: 0.25,
-                      fontSize: 12,
-                      color: redesignedPalette.text.secondary,
-                    }}
-                  >
-                    {language.meta}
-                  </Typography>
-                </Box>
-
-                {language.active ? (
-                  <PillBadge
-                    label="Active"
-                    color={redesignedPalette.accent.warm}
-                    backgroundColor={redesignedPalette.accentBackground.warm}
-                    borderColor="rgba(200, 124, 59, 0.3)"
-                  />
-                ) : null}
-              </Stack>
-
-              <Box sx={{ mb: 1.5 }}>
-                <ProgressTrack
-                  value={language.mastery}
-                  fill={
-                    language.active
-                      ? redesignedPalette.accent.success
-                      : redesignedPalette.accent.gold
-                  }
-                  track={redesignedPalette.surface.tertiary}
-                />
-                <Typography
+              {decks.map((deck) => (
+                <Box
+                  key={deck.deckId}
                   sx={{
-                    mt: 0.75,
-                    fontSize: 11,
-                    color: redesignedPalette.text.muted,
+                    flex: decks.length > 1 ? "0 0 88%" : "0 0 100%",
+                    scrollSnapAlign: "start",
+                    borderRadius: redesignedRadii.large / 8,
+                    border: `1px solid ${
+                      deck.isActiveDeck
+                        ? "rgba(200, 124, 59, 0.4)"
+                        : redesignedPalette.border
+                    }`,
+                    backgroundColor: deck.isActiveDeck
+                      ? "rgba(200, 124, 59, 0.06)"
+                      : redesignedPalette.surface.secondary,
+                    px: 2.25,
+                    py: 2,
                   }}
                 >
-                  {language.progressLabel}
-                </Typography>
-              </Box>
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    alignItems="center"
+                    sx={{ mb: 1.5 }}
+                  >
+                    <Typography sx={{ fontSize: 32, lineHeight: 1 }}>
+                      {deck.flag}
+                    </Typography>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography
+                        noWrap
+                        sx={{
+                          fontSize: 17,
+                          fontWeight: 600,
+                          letterSpacing: "-0.01em",
+                          color: redesignedPalette.text.primary,
+                        }}
+                      >
+                        {deck.deckName}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          mt: 0.25,
+                          fontSize: 12,
+                          color: redesignedPalette.text.secondary,
+                        }}
+                      >
+                        {deck.meta}
+                      </Typography>
+                    </Box>
 
-              <Stack direction="row" spacing={1}>
-                <ActionButton
-                  label="Preview deck"
-                  disabled={language.previewDisabled}
-                  onClick={() => onPreviewLanguage?.(language.code)}
-                />
-                {language.active ? (
-                  <ActionButton
-                    label="Study now →"
-                    active
-                    onClick={() => onStudyLanguage?.(language.code)}
-                  />
-                ) : (
-                  <ActionButton
-                    label={`Switch to ${language.name}`}
-                    onClick={() => onSwitchLanguage?.(language.code)}
-                  />
-                )}
-              </Stack>
+                    {deck.isActiveDeck ? (
+                      <PillBadge
+                        label={getTranslation("profile.decks.active")}
+                        color={redesignedPalette.accent.warm}
+                        backgroundColor={
+                          redesignedPalette.accentBackground.warm
+                        }
+                        borderColor="rgba(200, 124, 59, 0.3)"
+                      />
+                    ) : null}
+                  </Stack>
+
+                  <Box sx={{ mb: 1.5 }}>
+                    <ProgressTrack
+                      value={deck.mastery}
+                      fill={
+                        deck.isActiveDeck
+                          ? redesignedPalette.accent.success
+                          : redesignedPalette.accent.gold
+                      }
+                      track={redesignedPalette.surface.tertiary}
+                    />
+                    <Typography
+                      sx={{
+                        mt: 0.75,
+                        fontSize: 11,
+                        color: redesignedPalette.text.muted,
+                      }}
+                    >
+                      {deck.progressLabel}
+                    </Typography>
+                  </Box>
+
+                  <Stack direction="row" spacing={1}>
+                    <ActionButton
+                      label={getTranslation("profile.decks.preview")}
+                      onClick={() => onPreviewDeck?.(deck.deckId)}
+                    />
+                    {deck.isActiveDeck ? (
+                      <ActionButton
+                        label={getTranslation("profile.decks.studyNow")}
+                        active
+                        onClick={() => onStudyDeck?.(deck.deckId)}
+                      />
+                    ) : (
+                      <ActionButton
+                        label={getTranslation("profile.decks.switchTo", {
+                          name: deck.deckName,
+                        })}
+                        onClick={() => onSwitchDeck?.(deck.deckId)}
+                      />
+                    )}
+                  </Stack>
+                </Box>
+              ))}
             </Box>
-          ))
+
+            {decks.length > 1 ? (
+              <Stack
+                direction="row"
+                spacing={0.75}
+                justifyContent="center"
+                sx={{ mt: 1.25 }}
+              >
+                {decks.map((deck, index) => (
+                  <ButtonBase
+                    key={deck.deckId}
+                    aria-label={getTranslation("profile.decks.goTo", {
+                      name: deck.deckName,
+                    })}
+                    onClick={() => scrollToSlide(index)}
+                    sx={{
+                      width: index === slideIndex ? 16 : 6,
+                      height: 6,
+                      borderRadius: 3,
+                      transition: "width 0.2s ease",
+                      backgroundColor:
+                        index === slideIndex
+                          ? redesignedPalette.accent.warm
+                          : redesignedPalette.border,
+                    }}
+                  />
+                ))}
+              </Stack>
+            ) : null}
+          </Box>
         ) : (
           <Box
             sx={{
@@ -363,8 +452,7 @@ export default function ProfileScreen({
             }}
           >
             <Typography sx={{ color: redesignedPalette.text.secondary }}>
-              {emptyLanguagesMessage ??
-                "Create a deck to start learning a language."}
+              {emptyLanguagesMessage ?? getTranslation("profile.decks.empty")}
             </Typography>
           </Box>
         )}
@@ -385,12 +473,12 @@ export default function ProfileScreen({
           <Stack direction="row" spacing={1} alignItems="center">
             <Typography sx={{ fontSize: 18, lineHeight: 1 }}>＋</Typography>
             <Typography sx={{ fontSize: 14, fontWeight: 700 }}>
-              Start learning a new language
+              {getTranslation("profile.decks.addLanguage")}
             </Typography>
           </Stack>
         </ButtonBase>
 
-        <SectionLabel>All-time stats</SectionLabel>
+        <SectionLabel>{getTranslation("profile.sections.stats")}</SectionLabel>
         <Stack
           direction="row"
           divider={
@@ -443,7 +531,7 @@ export default function ProfileScreen({
         </Stack>
 
         <Box ref={settingsRef}>
-          <SectionLabel>Settings</SectionLabel>
+          <SectionLabel>{getTranslation("profile.sections.settings")}</SectionLabel>
         </Box>
         <Box
           sx={{

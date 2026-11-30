@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Box,
@@ -18,11 +18,16 @@ import RedesignedThemeProvider from "@/app/components/redesigned/RedesignedTheme
 import QuestsHomeScreen from "@/app/components/redesigned/quests/QuestsHomeScreen";
 import { useAuth } from "@/app/hooks/useAuth";
 import { useDecks } from "@/app/hooks/useDecks";
+import { usePublicDecks } from "@/app/hooks/usePublicDecks";
 import {
   RedesignedTabId,
   useRedesignedHomeDashboard,
 } from "@/app/hooks/useRedesignedHomeDashboard";
 import { getRedesignedQuestById } from "@/lib/redesigned/quests";
+import {
+  getWordsToLearnCookie,
+  setWordsToLearnCookie,
+} from "@/lib/utils/activeDeckCookie";
 
 function getQuestRoute(deckId: string, questId: string) {
   const quest = getRedesignedQuestById(questId);
@@ -55,6 +60,29 @@ export default function HomePage() {
     createDeck,
   } = useDecks(user);
   const dashboard = useRedesignedHomeDashboard(user, decks, !decksLoading);
+  const publicDecks = usePublicDecks(user, dashboard.activeDeck);
+  const [wordsToLearnId, setWordsToLearnId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setWordsToLearnId(getWordsToLearnCookie());
+  }, []);
+
+  // Fall back to "All vocabulary" when the saved deck is gone or belongs to another language.
+  useEffect(() => {
+    if (
+      publicDecks.ready &&
+      wordsToLearnId &&
+      !publicDecks.owned.some((deck) => deck.id === wordsToLearnId)
+    ) {
+      setWordsToLearnId(null);
+      setWordsToLearnCookie(null);
+    }
+  }, [publicDecks.ready, publicDecks.owned, wordsToLearnId]);
+
+  const handleWordsToLearnSelect = useCallback((publicDeckId: string | null) => {
+    setWordsToLearnId(publicDeckId);
+    setWordsToLearnCookie(publicDeckId);
+  }, []);
 
   const loading = authLoading || decksLoading || dashboard.loading;
   const error = authError || decksError || dashboard.error;
@@ -290,6 +318,14 @@ export default function HomePage() {
         onTabSelect={handleTabSelect}
         emptyQuestMessage={dashboard.emptyQuestMessage}
         emptyCompletedMessage={dashboard.emptyCompletedMessage}
+        wordsToLearn={{
+          options: publicDecks.owned.map((deck) => ({
+            id: deck.id,
+            label: `${deck.name} (${deck.wordCount})`,
+          })),
+          selectedId: wordsToLearnId,
+          onSelect: handleWordsToLearnSelect,
+        }}
       />
     </RedesignedThemeProvider>
   );

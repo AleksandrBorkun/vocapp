@@ -105,6 +105,39 @@ service cloud.firestore {
 }
 ```
 
+#### Public decks
+
+Public deck words live at `publicDecks/{id}/content/{sha256(id + ":" + password)}`. Rules must allow reading that document by ID but never listing the collection, so only users who know the password can find it.
+
+```javascript
+match /publicDecks/{deckId} {
+  function isOwner() {
+    return request.auth != null
+      && get(/databases/$(database)/documents/publicDecks/$(deckId)).data.ownerId == request.auth.uid;
+  }
+
+  allow read: if request.auth != null;
+  allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+  allow update: if request.auth != null && resource.data.ownerId == request.auth.uid
+    && request.resource.data.ownerId == resource.data.ownerId;
+  allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+
+  match /content/{accessHash} {
+    allow get: if request.auth != null;
+    allow list: if false;
+    allow write: if isOwner();
+  }
+
+  match /private/{docId} {
+    allow read, write: if isOwner();
+  }
+}
+
+match /users/{uid} {
+  allow read, write: if request.auth != null && request.auth.uid == uid;
+}
+```
+
 ## Building for Production
 
 ```bash

@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Typography } from "@mui/material";
+import { Box, MenuItem, TextField, Typography } from "@mui/material";
 import RedesignedScreenShell from "@/app/components/redesigned/primitives/RedesignedScreenShell";
 import SectionLabel from "@/app/components/redesigned/primitives/SectionLabel";
 import { redesignedPalette } from "@/lib/redesigned/tokens";
@@ -27,6 +27,11 @@ interface QuestsHomeScreenProps {
   onTabSelect?: (tabId: string) => void;
   emptyQuestMessage?: string | null;
   emptyCompletedMessage?: string | null;
+  wordsToLearn?: {
+    options: { id: string; label: string }[];
+    selectedId: string | null;
+    onSelect: (publicDeckId: string | null) => void;
+  };
 }
 
 export default function QuestsHomeScreen({
@@ -39,6 +44,7 @@ export default function QuestsHomeScreen({
   onTabSelect,
   emptyQuestMessage,
   emptyCompletedMessage,
+  wordsToLearn,
 }: QuestsHomeScreenProps) {
   return (
     <RedesignedScreenShell
@@ -47,6 +53,30 @@ export default function QuestsHomeScreen({
       <Box sx={{ pb: 2 }}>
         <QuestsHeader data={header} />
         <XpProgressCard data={progress} />
+
+        {wordsToLearn ? (
+          <>
+            <SectionLabel>Words to learn</SectionLabel>
+            <Box sx={{ px: 3, pb: 2.5 }}>
+              <TextField
+                select
+                fullWidth
+                size="small"
+                value={wordsToLearn.selectedId ?? ""}
+                onChange={(event) =>
+                  wordsToLearn.onSelect(event.target.value || null)
+                }
+              >
+                <MenuItem value="">All vocabulary</MenuItem>
+                {wordsToLearn.options.map((option) => (
+                  <MenuItem key={option.id} value={option.id}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Box>
+          </>
+        ) : null}
 
         <SectionLabel>Today&apos;s quests</SectionLabel>
         {quests.length > 0 ? (

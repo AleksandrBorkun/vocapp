@@ -18,13 +18,22 @@ export function shuffleArray<T>(items: T[]) {
     return shuffled;
 }
 
-export function selectStudyWords(words: Word[], totalCount: number) {
+export function selectStudyWords(
+    words: Word[],
+    totalCount: number,
+    ratios: { new: number; learning: number } = { new: 0.4, learning: 0.4 },
+    allowedKeys: Set<string> | null = null,
+) {
     const indexedWords = words
         .map((word, index) => ({ ...word, deckIndex: index }))
-        .filter((word) => word.word.trim() && word.translation.trim());
+        .filter((word) => word.word.trim() && word.translation.trim())
+        .filter(
+            (word) =>
+                !allowedKeys || allowedKeys.has(word.word.trim().toLowerCase()),
+        );
 
-    const newWordsTarget = Math.floor(totalCount * 0.4);
-    const learningWordsTarget = Math.floor(totalCount * 0.4);
+    const newWordsTarget = Math.floor(totalCount * ratios.new);
+    const learningWordsTarget = Math.floor(totalCount * ratios.learning);
     const repetitionWordsTarget = Math.max(
         totalCount - newWordsTarget - learningWordsTarget,
         0,

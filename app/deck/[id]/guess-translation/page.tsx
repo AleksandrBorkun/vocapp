@@ -26,6 +26,7 @@ import RedesignedScreenShell from "@/app/components/redesigned/primitives/Redesi
 import RewardBadge from "@/app/components/redesigned/primitives/RewardBadge";
 import { useAuth } from "@/app/hooks/useAuth";
 import { useWords } from "@/app/hooks/useWords";
+import { useWordsToLearnFilter } from "@/app/hooks/useWordsToLearnFilter";
 import { getRedesignedQuestByRoute } from "@/lib/redesigned/quests";
 import { getTranslation } from "@/lib/translations";
 import { Word } from "@/lib/types";
@@ -69,11 +70,11 @@ function buildAnswerOptions(correctTranslation: string, words: IndexedWord[]) {
   ]);
 }
 
-function buildGameRound(words: Word[]) {
+function buildGameRound(words: Word[], allowedKeys: Set<string> | null) {
   const indexedWords = words
     .map((word, index) => ({ ...word, deckIndex: index }))
     .filter((word) => word.word.trim() && word.translation.trim());
-  const selectedWords = selectStudyWords(words, ROUND_SIZE);
+  const selectedWords = selectStudyWords(words, ROUND_SIZE, undefined, allowedKeys);
 
   return selectedWords.map((word) => ({
     deckIndex: word.deckIndex,
@@ -101,6 +102,7 @@ function GuessTranslationScreen() {
     loadDeck,
     submitStudyResults,
   } = useWords();
+  const wordsFilter = useWordsToLearnFilter(deckId, user?.uid);
 
   const [round, setRound] = useState<GameCard[]>([]);
   const [currentCardIndex, setCurrentCardIndex] = useState(0);
@@ -118,7 +120,7 @@ function GuessTranslationScreen() {
     Array<{ wordIndex: number; delta: number }>
   >([]);
 
-  const loading = authLoading || deckLoading;
+  const loading = authLoading || deckLoading || (Boolean(user) && !wordsFilter.ready);
   const currentCard = round[currentCardIndex] ?? null;
   const answered = selectedOption !== null;
   const tooltipMessage = currentCard
@@ -135,7 +137,7 @@ function GuessTranslationScreen() {
   }
 
   function startRound(nextWords: Word[]) {
-    setRound(buildGameRound(nextWords));
+    setRound(buildGameRound(nextWords, wordsFilter.allowedKeys));
     setCurrentCardIndex(0);
     setCorrectAnswers(0);
     setRoundComplete(false);
@@ -153,10 +155,10 @@ function GuessTranslationScreen() {
   }, [deckId, user, loadDeck]);
 
   useEffect(() => {
-    if (deck) {
+    if (deck && wordsFilter.ready) {
       startRound(deck.words);
     }
-  }, [deck?.id]);
+  }, [deck?.id, wordsFilter.ready]);
 
   function handleSelectOption(option: string) {
     if (!currentCard || answered || savingAnswer) {

@@ -43,6 +43,16 @@ export const redesignedQuestDefinitions: RedesignedQuestDefinition[] = [
         rewardXp: 20,
         lives: 3,
     },
+    {
+        id: "repeat-words",
+        routeSegment: "repeat-words",
+        name: "Practice Makes Perfect",
+        description: "Swipe through words you know and words to keep practicing",
+        icon: "🔁",
+        tone: "build",
+        rewardXp: 15,
+        lives: 0,
+    },
 ];
 
 export function getRedesignedQuestById(questId: string) {

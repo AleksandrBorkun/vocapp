@@ -62,7 +62,9 @@ export default function QuestCard({ quest, onStart }: QuestCardProps) {
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1.75 }}>
           <Stack direction="row" alignItems="center" spacing={1.25}>
             <RewardBadge xp={quest.rewardXp} />
-            <LivesDisplay lives={quest.lives} maxLives={quest.maxLives} />
+            {quest.lives > 0 ? (
+              <LivesDisplay lives={quest.lives} maxLives={quest.maxLives} />
+            ) : null}
           </Stack>
 
           <Button

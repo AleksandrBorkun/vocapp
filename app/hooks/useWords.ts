@@ -1,7 +1,8 @@
-import { db, submitQuestResults } from '@/lib/firebase';
+import { auth, db, submitQuestResults } from '@/lib/firebase';
 import { Deck, Word } from '@/lib/types';
+import { syncOwnedPublicDecks, toWordKey } from '@/lib/utils/publicDecks';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 const MIN_ACCURACY = 0;
 const MAX_ACCURACY = 1;
@@ -11,6 +12,11 @@ const WRONG_ANSWER_DELTA = 0.02;
 export interface WordAccuracyUpdate {
     wordIndex: number;
     delta: number;
+}
+
+export interface WordPictureUpdate {
+    wordIndex: number;
+    picture: string;
 }
 
 export interface SubmitStudyResultsParams {
@@ -24,6 +30,23 @@ export interface SubmitStudyResultsParams {
 
 function clampAccuracy(value: number) {
     return Math.min(MAX_ACCURACY, Math.max(MIN_ACCURACY, value));
+}
+
+// A failed sync must not fail the vocabulary edit itself.
+function syncPublicDecksInBackground(
+    deckId: string,
+    words: Word[],
+    renamedKeys?: Record<string, string>,
+) {
+    const uid = auth?.currentUser?.uid;
+
+    if (!uid) {
+        return;
+    }
+
+    syncOwnedPublicDecks(uid, deckId, words, renamedKeys).catch((error) =>
+        console.error('[useWords] Failed to sync public decks:', error),
+    );
 }
 
 function applyAccuracyUpdates(words: Word[], updates: WordAccuracyUpdate[]) {
@@ -68,6 +91,7 @@ export interface UseWordsReturn {
     updateWordAccuracy: (deckId: string, wordIndex: number, isCorrect: boolean) => Promise<void>;
     updateWordAccuracies: (deckId: string, updates: WordAccuracyUpdate[]) => Promise<void>;
     submitStudyResults: (params: SubmitStudyResultsParams) => Promise<void>;
+    updateWordPictures: (deckId: string, pictures: WordPictureUpdate[]) => Promise<void>;
 }
 
 /**
@@ -82,6 +106,8 @@ export function useWords(): UseWordsReturn {
     const [deck, setDeck] = useState<Deck | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const deckRef = useRef(deck);
+    deckRef.current = deck;
 
     const updateWordsSnapshot = useCallback(
         async (deckId: string, updatedWords: Word[]) => {
@@ -162,6 +188,14 @@ export function useWords(): UseWordsReturn {
                 };
 
                 await updateWordsSnapshot(deckId, updatedWords);
+
+                const oldKey = toWordKey(deck.words[wordIndex]?.word ?? '');
+                const newKey = toWordKey(updatedWords[wordIndex].word);
+                syncPublicDecksInBackground(
+                    deckId,
+                    updatedWords,
+                    oldKey !== newKey ? { [oldKey]: newKey } : undefined,
+                );
             } catch (err) {
                 console.error('Error updating word:', err);
                 const errorMessage = err instanceof Error ? err.message : 'Failed to update word';
@@ -230,6 +264,7 @@ export function useWords(): UseWordsReturn {
                     ...deck,
                     words: updatedWords,
                 });
+                syncPublicDecksInBackground(deckId, updatedWords);
             } catch (err) {
                 console.error('Error deleting word:', err);
                 const errorMessage = err instanceof Error ? err.message : 'Failed to delete word';
@@ -335,6 +370,29 @@ export function useWords(): UseWordsReturn {
         [deck]
     );
 
+    // Reads the latest deck via ref so a late image save can't revert newer accuracy updates.
+    const updateWordPictures = useCallback(
+        async (deckId: string, pictures: WordPictureUpdate[]) => {
+            const currentDeck = deckRef.current;
+
+            if (!db || !currentDeck || pictures.length === 0) {
+                return;
+            }
+
+            const updatedWords = [...currentDeck.words];
+            pictures.forEach(({ wordIndex, picture }) => {
+                if (updatedWords[wordIndex]) {
+                    updatedWords[wordIndex] = { ...updatedWords[wordIndex], picture };
+                }
+            });
+
+            await updateDoc(doc(db, 'decks', deckId), { words: updatedWords });
+            setDeck({ ...currentDeck, words: updatedWords });
+            syncPublicDecksInBackground(deckId, updatedWords);
+        },
+        []
+    );
+
     return {
         deck,
         loading,
@@ -346,5 +404,6 @@ export function useWords(): UseWordsReturn {
         updateWordAccuracy,
         updateWordAccuracies,
         submitStudyResults,
+        updateWordPictures,
     };
 }

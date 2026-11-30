@@ -268,7 +268,8 @@ export function useRedesignedHomeDashboard(
     );
 
     useEffect(() => {
-        if (!decksReady) {
+        // Decks can be briefly empty before auth/fetch settles; don't wipe the cookie then.
+        if (!decksReady || decks.length === 0) {
             return;
         }
 
@@ -286,7 +287,7 @@ export function useRedesignedHomeDashboard(
             setActiveDeckIdCookie(activeDeck.id);
             setPreferredDeckId(activeDeck.id);
         }
-    }, [activeDeck, decksReady, preferredDeckId]);
+    }, [activeDeck, decks.length, decksReady, preferredDeckId]);
 
     const now = new Date();
     const profileName = userDoc?.name ?? user?.displayName ?? user?.email ?? "";

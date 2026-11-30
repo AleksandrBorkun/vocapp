@@ -15,3 +15,8 @@ At the end of the game round accurasy statistic is shown to user e.g. `Well done
 # Design
 
 Follow precisly this design './design.html'.
+
+
+# Status
+
+Done

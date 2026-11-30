@@ -27,6 +27,7 @@ import RedesignedScreenShell from "@/app/components/redesigned/primitives/Redesi
 import RewardBadge from "@/app/components/redesigned/primitives/RewardBadge";
 import { useAuth } from "@/app/hooks/useAuth";
 import { useWords } from "@/app/hooks/useWords";
+import { useWordsToLearnFilter } from "@/app/hooks/useWordsToLearnFilter";
 import { getRedesignedQuestByRoute } from "@/lib/redesigned/quests";
 import { getLanguageLabel, getTranslation } from "@/lib/translations";
 import { Word } from "@/lib/types";
@@ -166,11 +167,11 @@ function buildLetterTray(answer: string, words: IndexedWord[]) {
   };
 }
 
-function buildGameRound(words: Word[]) {
+function buildGameRound(words: Word[], allowedKeys: Set<string> | null) {
   const indexedWords = words
     .map((word, index) => ({ ...word, deckIndex: index }))
     .filter((word) => word.word.trim() && word.translation.trim());
-  const selectedWords = selectStudyWords(words, ROUND_SIZE);
+  const selectedWords = selectStudyWords(words, ROUND_SIZE, undefined, allowedKeys);
 
   return selectedWords.map((word) => {
     const { answerUnits, playableAnswer, correctTileIds, trayTiles } =
@@ -226,6 +227,7 @@ function BuildWordGameScreen() {
     loadDeck,
     submitStudyResults,
   } = useWords();
+  const wordsFilter = useWordsToLearnFilter(deckId, user?.uid);
 
   const [round, setRound] = useState<GameCard[]>([]);
   const [currentCardIndex, setCurrentCardIndex] = useState(0);
@@ -242,7 +244,7 @@ function BuildWordGameScreen() {
     Array<{ wordIndex: number; delta: number }>
   >([]);
 
-  const loading = authLoading || deckLoading;
+  const loading = authLoading || deckLoading || (Boolean(user) && !wordsFilter.ready);
   const currentCard = round[currentCardIndex] ?? null;
   const usedTileIds = useMemo(
     () =>
@@ -271,7 +273,7 @@ function BuildWordGameScreen() {
   }
 
   function startRound(nextWords: Word[]) {
-    const nextRound = buildGameRound(nextWords);
+    const nextRound = buildGameRound(nextWords, wordsFilter.allowedKeys);
 
     setRound(nextRound);
     setCurrentCardIndex(0);
@@ -290,10 +292,10 @@ function BuildWordGameScreen() {
   }, [deckId, user, loadDeck]);
 
   useEffect(() => {
-    if (deck) {
+    if (deck && wordsFilter.ready) {
       startRound(deck.words);
     }
-  }, [deck?.id]);
+  }, [deck?.id, wordsFilter.ready]);
 
   function handlePlaceTile(tileId: string) {
     if (

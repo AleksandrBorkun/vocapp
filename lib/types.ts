@@ -19,6 +19,31 @@ export interface User {
     name: string;
     tier: "free" | "paid";
     questProgress?: QuestProgressByLanguage;
+    publicDeckIDs?: string[];
+    // Maps accepted public deck ID to the access hash proving the password was entered.
+    acceptedPublicDecks?: Record<string, string>;
+}
+
+export type PublicWord = Omit<Word, 'accuracy'>;
+
+export interface PublicDeck {
+    id: string;
+    ownerId: string;
+    ownerName: string;
+    name: string;
+    study: string;
+    language: string;
+    vocabDeckId: string;
+    hasPassword: boolean;
+    wordCount: number;
+    sourcePublicDeckId?: string;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export interface PublicDeckContent {
+    wordKeys: string[];
+    words: PublicWord[];
 }
 
 export interface Deck {

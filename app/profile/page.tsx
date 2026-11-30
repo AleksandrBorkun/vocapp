@@ -14,6 +14,7 @@ import {
 import { useAuth } from "@/app/hooks/useAuth";
 import { useDecks } from "@/app/hooks/useDecks";
 import { getUserDocument } from "@/lib/firebase";
+import { getTranslation } from "@/lib/translations";
 import { LanguageQuestProgress, User } from "@/lib/types";
 import { redesignedPalette } from "@/lib/redesigned/tokens";
 import {
@@ -161,11 +162,12 @@ export default function ProfilePage() {
   }, [user]);
 
   useEffect(() => {
-    if (decksLoading) {
+    // Decks can be briefly empty before auth/fetch settles; don't wipe the cookie then.
+    if (decksLoading || decks.length === 0) {
       return;
     }
 
-    const resolvedDeckId = resolveDeckId(decks, activeDeckId);
+    const resolvedDeckId = resolveDeckId(decks, getActiveDeckIdCookie());
 
     if (!resolvedDeckId) {
       if (activeDeckId !== null) {
@@ -201,90 +203,55 @@ export default function ProfilePage() {
     [activeDeckId, decks],
   );
 
-  const languageGroups = useMemo(() => {
-    const grouped = new Map<
-      string,
-      {
-        code: string;
-        decks: typeof decks;
-        wordCount: number;
-        accuracyTotal: number;
-        accuracyCount: number;
-        earliestCreatedAt: Date | null;
-      }
-    >();
-
-    decks.forEach((deck) => {
-      const code = normalizeLanguageCode(deck.study);
-      const current = grouped.get(code) ?? {
-        code,
-        decks: [],
-        wordCount: 0,
-        accuracyTotal: 0,
-        accuracyCount: 0,
-        earliestCreatedAt: null,
-      };
-
-      current.decks.push(deck);
-      current.wordCount += deck.words.length;
-      current.earliestCreatedAt =
-        current.earliestCreatedAt === null ||
-        deck.createdAt < current.earliestCreatedAt
-          ? deck.createdAt
-          : current.earliestCreatedAt;
-
-      deck.words.forEach((word) => {
-        current.accuracyTotal += word.accuracy;
-        current.accuracyCount += 1;
-      });
-
-      grouped.set(code, current);
-    });
-
+  const deckCards = useMemo(() => {
     const activeLanguageCode = activeDeck
       ? normalizeLanguageCode(activeDeck.study)
       : null;
 
-    return Array.from(grouped.values())
-      .map((group) => {
-        const representativeDeck =
-          group.decks.find((deck) => deck.id === activeDeck?.id) ??
-          [...group.decks].sort(
-            (left, right) =>
-              right.createdAt.getTime() - left.createdAt.getTime(),
-          )[0] ??
-          null;
+    return decks
+      .map((deck) => {
+        const languageCode = normalizeLanguageCode(deck.study);
+        const wordCount = deck.words.length;
         const mastery =
-          group.accuracyCount > 0
-            ? Math.round((group.accuracyTotal / group.accuracyCount) * 100)
+          wordCount > 0
+            ? Math.round(
+                (deck.words.reduce((sum, word) => sum + word.accuracy, 0) /
+                  wordCount) *
+                  100,
+              )
             : 0;
-        const deckCountLabel = `${group.decks.length} deck${
-          group.decks.length === 1 ? "" : "s"
-        }`;
 
         return {
-          code: group.code,
-          name: getLanguageName(group.code),
-          flag: getLanguageFlag(group.code),
-          active: group.code === activeLanguageCode,
-          previewDeckId: representativeDeck?.id ?? null,
-          studyDeckId: representativeDeck?.id ?? null,
-          meta: `${group.wordCount} words · since ${formatSinceLabel(
-            group.earliestCreatedAt ?? new Date(),
-          )}`,
+          deckId: deck.id,
+          deckName: deck.name,
+          languageCode,
+          languageName: getLanguageName(languageCode),
+          flag: getLanguageFlag(languageCode),
+          meta: getTranslation("profile.decks.meta", {
+            language: getLanguageName(languageCode),
+            count: wordCount,
+            since: formatSinceLabel(deck.createdAt),
+          }),
           progressLabel:
-            group.wordCount > 0
-              ? `${mastery}% mastered · ${deckCountLabel}`
-              : `Add words to start · ${deckCountLabel}`,
+            wordCount > 0
+              ? getTranslation("profile.decks.mastered", { mastery })
+              : getTranslation("profile.decks.addWordsToStart"),
           mastery,
+          isActiveDeck: deck.id === activeDeck?.id,
+          isActiveLanguage: languageCode === activeLanguageCode,
+          createdAt: deck.createdAt,
         };
       })
       .sort((left, right) => {
-        if (left.active !== right.active) {
-          return left.active ? -1 : 1;
+        if (left.isActiveDeck !== right.isActiveDeck) {
+          return left.isActiveDeck ? -1 : 1;
         }
 
-        return right.mastery - left.mastery;
+        if (left.isActiveLanguage !== right.isActiveLanguage) {
+          return left.isActiveLanguage ? -1 : 1;
+        }
+
+        return right.createdAt.getTime() - left.createdAt.getTime();
       });
   }, [activeDeck, decks]);
 
@@ -367,55 +334,37 @@ export default function ProfilePage() {
     [activeDeck, router],
   );
 
-  const handlePreviewLanguage = useCallback(
-    (languageCode: string) => {
-      const match = languageGroups.find(
-        (language) => language.code === languageCode,
-      );
-
-      if (!match?.previewDeckId) {
-        return;
-      }
-
-      setActiveDeckIdCookie(match.previewDeckId);
-      setActiveDeckId(match.previewDeckId);
-      router.push(`/deck/${match.previewDeckId}`);
+  const handlePreviewDeck = useCallback(
+    (deckId: string) => {
+      setActiveDeckIdCookie(deckId);
+      setActiveDeckId(deckId);
+      router.push(`/deck/${deckId}`);
     },
-    [languageGroups, router],
+    [router],
   );
 
-  const handleStudyLanguage = useCallback(
-    (languageCode: string) => {
-      const match = languageGroups.find(
-        (language) => language.code === languageCode,
-      );
+  const handleStudyDeck = useCallback(() => {
+    router.push("/home");
+  }, [router]);
 
-      if (!match?.studyDeckId) {
+  const handleSwitchDeck = useCallback(
+    (deckId: string) => {
+      const match = deckCards.find((card) => card.deckId === deckId);
+
+      if (!match) {
         return;
       }
 
-      setActiveDeckIdCookie(match.studyDeckId);
-      setActiveDeckId(match.studyDeckId);
-      router.push("/home");
-    },
-    [languageGroups, router],
-  );
-
-  const handleSwitchLanguage = useCallback(
-    (languageCode: string) => {
-      const match = languageGroups.find(
-        (language) => language.code === languageCode,
+      setActiveDeckIdCookie(deckId);
+      setActiveDeckId(deckId);
+      setToastMessage(
+        getTranslation("profile.toast.switched", {
+          flag: match.flag,
+          name: match.deckName,
+        }),
       );
-
-      if (!match?.studyDeckId) {
-        return;
-      }
-
-      setActiveDeckIdCookie(match.studyDeckId);
-      setActiveDeckId(match.studyDeckId);
-      setToastMessage(`Switched to ${match.flag} ${match.name} deck`);
     },
-    [languageGroups],
+    [deckCards],
   );
 
   const handleAddLanguage = useCallback(() => {
@@ -444,16 +393,7 @@ export default function ProfilePage() {
           xpLabel: `${progress.currentXp} / ${progress.targetXp} XP this level`,
           xpProgress: (progress.currentXp / progress.targetXp) * 100,
         }}
-        languages={languageGroups.map((language) => ({
-          code: language.code,
-          flag: language.flag,
-          name: language.name,
-          meta: language.meta,
-          progressLabel: language.progressLabel,
-          mastery: language.mastery,
-          active: language.active,
-          previewDisabled: !language.previewDeckId,
-        }))}
+        decks={deckCards}
         stats={[
           {
             label: "Total XP",
@@ -494,12 +434,12 @@ export default function ProfilePage() {
           },
         ]}
         tabs={getRedesignedTabs("profile")}
-        emptyLanguagesMessage="Create your first deck to start tracking progress here."
+        emptyLanguagesMessage={getTranslation("profile.decks.emptyFirst")}
         toastMessage={toastMessage}
         onTabSelect={handleTabSelect}
-        onPreviewLanguage={handlePreviewLanguage}
-        onStudyLanguage={handleStudyLanguage}
-        onSwitchLanguage={handleSwitchLanguage}
+        onPreviewDeck={handlePreviewDeck}
+        onStudyDeck={handleStudyDeck}
+        onSwitchDeck={handleSwitchDeck}
         onAddLanguage={handleAddLanguage}
       />
     </RedesignedThemeProvider>

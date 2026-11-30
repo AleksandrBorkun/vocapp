@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Box, InputBase, Stack, Typography } from "@mui/material";
@@ -65,6 +65,7 @@ interface DeckDetailScreenProps {
   searchValue: string;
   onSearchChange: (value: string) => void;
   onTabSelect?: (tabId: string) => void;
+  publicDecksSection?: ReactNode;
 }
 
 function formatMonthYear(date: Date) {
@@ -189,6 +190,7 @@ export default function DeckDetailScreen({
   searchValue,
   onSearchChange,
   onTabSelect,
+  publicDecksSection,
 }: DeckDetailScreenProps) {
   const [isVocabularyExpanded, setIsVocabularyExpanded] = useState(false);
   const languageLabel = getLanguageName(deck.study);
@@ -586,6 +588,8 @@ export default function DeckDetailScreen({
             </Box>
           ) : null}
         </Stack>
+
+        {publicDecksSection}
 
         <SectionLabel sx={{ pt: 3 }}>Premium word packs</SectionLabel>
         <Stack spacing={1.25} sx={{ px: 3 }}>
