@@ -4,7 +4,7 @@
  * 
  * @endpoint POST /api/pixabay
  * @param request.word - The word to search for (required)
- * @param request.lang - Language code for localized results (required)
+ * @param request.lang - Language of the word; non-English words are translated to English via DeepL (required)
  * 
  * @returns JSON response with imageUrl or error
  * @example
@@ -13,25 +13,55 @@
  * Response: { imageUrl: "https://..." } or { error: "..." }
  */
 
-import { mapToPixabayCode } from "@/lib/constants/languages";
+import { mapToDeeplCode } from "@/lib/constants/languages";
 import { unstable_cache } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
-/**
- * Cached function to fetch Pixabay image
- * Reduces API calls by caching results
- * @param searchTerm - The search term
- * @param lang - Language code
- * @param apiKey - Pixabay API key
- * @returns Image URL or null if not found
- */
+// Falls back to the original word if translation is unavailable.
+const translateToEnglish = async (word: string, lang: string): Promise<string> => {
+    if (lang.toLowerCase().startsWith("en")) {
+        return word;
+    }
+
+    const deeplKey = process.env.DEEPL_API_KEY;
+    if (!deeplKey) {
+        console.error("DEEPL_API_KEY is not configured");
+        return word;
+    }
+
+    try {
+        const response = await fetch("https://api-free.deepl.com/v2/translate", {
+            method: "POST",
+            headers: {
+                "Authorization": `DeepL-Auth-Key ${deeplKey}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                text: [word],
+                target_lang: "EN-US",
+                // DeepL source_lang does not accept variants like PT-PT
+                source_lang: mapToDeeplCode(lang).split("-")[0],
+            }),
+        });
+
+        if (!response.ok) {
+            console.error("DeepL API error:", response.status, await response.text());
+            return word;
+        }
+
+        const data = await response.json();
+        return data.translations?.[0]?.text?.trim() || word;
+    } catch (error) {
+        console.error("DeepL fetch error:", error);
+        return word;
+    }
+};
+
 const getCachedPixabayImage = async (
     searchTerm: string,
-    lang: string,
     apiKey: string
 ): Promise<string | null> => {
-    const mappedLang = mapToPixabayCode(lang);
-    const url = `https://pixabay.com/api/?key=${apiKey}&q=${encodeURIComponent(searchTerm)}&lang=${mappedLang}&image_type=photo&per_page=3&safesearch=true`;
+    const url = `https://pixabay.com/api/?key=${apiKey}&q=${encodeURIComponent(searchTerm)}&lang=en&image_type=photo&per_page=3&safesearch=true`;
 
     try {
         const response = await fetch(url);
@@ -93,7 +123,7 @@ export async function POST(request: NextRequest) {
 
         // Use Next.js cache with 7 day revalidation
         const cachedFetch = unstable_cache(
-            async () => getCachedPixabayImage(word.trim(), lang, apiKey),
+            async () => getCachedPixabayImage(await translateToEnglish(word.trim(), lang), apiKey),
             [`pixabay-${cacheKey}`],
             {
                 revalidate: 604800, // 7 days in seconds

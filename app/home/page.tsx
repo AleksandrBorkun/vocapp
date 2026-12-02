@@ -9,9 +9,12 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   TextField,
   Typography,
 } from "@mui/material";
+import { LANGUAGES } from "@/lib/constants/languages";
+import { getLanguageLabel } from "@/lib/translations";
 import ErrorState from "@/app/components/common/ErrorState";
 import FullPageLoading from "@/app/components/common/FullPageLoading";
 import RedesignedThemeProvider from "@/app/components/redesigned/RedesignedThemeProvider";
@@ -241,7 +244,7 @@ export default function HomePage() {
               Ready to add your first language pair?
             </Typography>
             <Typography sx={{ mt: 1, color: "text.secondary" }}>
-              Use short language codes like `EN`, `ES`, or `DE`.
+              Pick the language you study and your native language.
             </Typography>
             <Button
               onClick={() => setIsCreateDeckOpen(true)}
@@ -272,19 +275,31 @@ export default function HomePage() {
                 onChange={(event) => setNewDeckDescription(event.target.value)}
               />
               <TextField
+                select
                 label="Study language"
-                placeholder="ES"
                 value={studyLanguage}
                 onChange={(event) => setStudyLanguage(event.target.value)}
                 required
-              />
+              >
+                {LANGUAGES.map((lang) => (
+                  <MenuItem key={lang.code} value={lang.code}>
+                    {getLanguageLabel(lang.code)}
+                  </MenuItem>
+                ))}
+              </TextField>
               <TextField
+                select
                 label="Native language"
-                placeholder="EN"
                 value={nativeLanguage}
                 onChange={(event) => setNativeLanguage(event.target.value)}
                 required
-              />
+              >
+                {LANGUAGES.map((lang) => (
+                  <MenuItem key={lang.code} value={lang.code}>
+                    {getLanguageLabel(lang.code)}
+                  </MenuItem>
+                ))}
+              </TextField>
               {createDeckError ? (
                 <Typography color="error">{createDeckError}</Typography>
               ) : null}
